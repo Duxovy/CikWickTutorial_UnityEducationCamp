@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
+using JetBrains.Annotations;
 using Unity.VisualScripting.InputSystem;
 using UnityEditor.Rendering.LookDev;
 using UnityEngine;
@@ -10,15 +11,19 @@ using UnityEngine.InputSystem.XR.Haptics;
 public class Inputs : MonoBehaviour
 {
     [Header("Movement Speed")]
-    [SerializeField] float movementSpeed;
-    [Header("Jump Force")]
+    [SerializeField] float normalSpeed,sprintSpeed,velocitySide, velocityBack;
+    [Header("Jump")]
     [SerializeField] float jumpForce;
+    [SerializeField] int jumpCount;
     Rigidbody rigidbody;
     PlayerInput playerInput;
     PlayerInputs playerInputs;
-    [Header("Jump Count")]
-    [SerializeField] int jumpCount;
-    int bJumpCount;
+    [Header("Speed")]
+    [SerializeField] float currentSpeed;
+    [SerializeField] float normalMaxSpeed, sprintMaxSpeed;
+    [SerializeField] private InputActionReference sprintReference;
+    bool isSprinting;
+    int backupJumpCount;
     void Awake()
     {
         rigidbody = GetComponent<Rigidbody>();
@@ -27,12 +32,58 @@ public class Inputs : MonoBehaviour
         playerInputs = new PlayerInputs();
         playerInputs.Player.Enable();
         playerInputs.Player.Jump.performed += Jump;
-        bJumpCount = jumpCount;
+        backupJumpCount = jumpCount;
     }
     void FixedUpdate()
     {
-        Vector2 inputVector = playerInputs.Player.Movement.ReadValue<Vector2>();
-        rigidbody.AddForce(new Vector3(inputVector.x, 0, inputVector.y) * movementSpeed, ForceMode.Impulse);
+        Vector2 inputMovementVector = playerInputs.Player.Movement.ReadValue<Vector2>();
+        Vector3 forwardMove = transform.forward * inputMovementVector.y;
+        Vector3 sideMove = transform.right * inputMovementVector.x * velocitySide;
+        if(inputMovementVector.y>0)
+        {
+            Vector3 forceDirection = sideMove + forwardMove;
+            if(isSprinting==true)
+            {
+                rigidbody.AddForce(forceDirection * sprintSpeed, ForceMode.Impulse);
+                currentSpeed = rigidbody.linearVelocity.magnitude;
+                currentSpeed = Mathf.Round(currentSpeed * 100) / 100;
+                if (currentSpeed > sprintMaxSpeed)
+                {
+                    rigidbody.linearVelocity = rigidbody.linearVelocity.normalized * sprintMaxSpeed;
+                }
+            }
+            else
+            {
+                rigidbody.AddForce(forceDirection * normalSpeed, ForceMode.Impulse);
+                currentSpeed = rigidbody.linearVelocity.magnitude;
+                currentSpeed = Mathf.Round(currentSpeed * 100) / 100;
+            }
+        }
+        else
+        {
+            Vector3 forceDirection = sideMove + forwardMove*velocityBack;
+            if(isSprinting==true)
+            {
+                rigidbody.AddForce(forceDirection * sprintSpeed, ForceMode.Impulse);
+                currentSpeed = rigidbody.linearVelocity.magnitude;
+                currentSpeed = Mathf.Round(currentSpeed * 100) / 100;
+                if (currentSpeed > normalMaxSpeed)
+                {
+                    rigidbody.linearVelocity = rigidbody.linearVelocity.normalized * normalMaxSpeed;
+                }
+            }
+            else
+            {
+                rigidbody.AddForce(forceDirection * normalSpeed, ForceMode.Impulse);
+                currentSpeed = rigidbody.linearVelocity.magnitude;
+                currentSpeed = Mathf.Round(currentSpeed * 100) / 100;
+            }
+        }
+        
+    }
+    void Update()
+    {
+        isSprinting=sprintReference.action.IsPressed();
     }
     LayerMask layerMask = -1;
     bool IsGrounded()
@@ -42,17 +93,17 @@ public class Inputs : MonoBehaviour
         {
             if (hit.distance <1f)
             {
-                jumpCount = bJumpCount;
+                jumpCount = backupJumpCount;
                 return true;
             }
         }
     return false;
     }
-    public void Jump(InputAction.CallbackContext context)
+    public void Jump(InputAction.CallbackContext jumpContext)
     {
         if (IsGrounded() == true || jumpCount > 0)
         {
-            if (context.performed)
+            if (jumpContext.performed)
             {
                 rigidbody.linearVelocity = new Vector3(rigidbody.linearVelocity.x, 0f, rigidbody.linearVelocity.z);
                 rigidbody.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
@@ -66,5 +117,4 @@ public class Inputs : MonoBehaviour
         playerInputs.Player.Disable();
         playerInputs.Dispose();
     }
- 
 }

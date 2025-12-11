@@ -4,21 +4,26 @@ using Mono.Cecil;
 using UnityEditor.Timeline;
 using UnityEngine;
 using UnityEngine.InputSystem;
-
 public class CameraFollow : MonoBehaviour
 {
     [Header("Camera")]
     [SerializeField] Vector3 cameraOffset;
-    [SerializeField] float cameraSpeed;
+    [SerializeField] float positionCameraSpeed;
+    [SerializeField] float rotationCameraSpeed;
     [SerializeField] private Transform target;
     [Header("Look")]
     [SerializeField] float mouseSensivity;
     [SerializeField] private InputActionReference Look;
+    [SerializeField] private InputActionReference freeLookReference;
+    bool isFreeLook;
     private float xRotation=0;
+    Vector3 lastCameraPosition, smoothedPosition;
+    Quaternion finalRotation;
     void Start()
     {
         Cursor.lockState=CursorLockMode.Locked;
         Cursor.visible=false;
+        Application.targetFrameRate = 60;
     }
     void Update()
     {
@@ -27,13 +32,35 @@ public class CameraFollow : MonoBehaviour
         float mouseY=mouseInput.y*mouseSensivity*Time.deltaTime;
         xRotation-=mouseY;
         xRotation=Mathf.Clamp(xRotation,-90,90);
-        target.Rotate(Vector3.up*mouseX);
+        if((isFreeLook=freeLookReference.action.IsPressed())==false)
+        {
+            target.Rotate(Vector3.up*mouseX);
+        }
+        else
+        {
+            transform.Rotate(Vector3.up*mouseX);
+        }
     }
     void LateUpdate()
     {
-        Vector3 lastCameraPosition=target.TransformPoint(cameraOffset);
-        Vector3 smoothedPosition=Vector3.Lerp(transform.position,lastCameraPosition,cameraSpeed);
-        transform.localRotation=Quaternion.Euler(xRotation,target.eulerAngles.y,0);
+        if((isFreeLook=freeLookReference.action.IsPressed())==false)
+        {
+            lastCameraPosition=target.TransformPoint(cameraOffset);
+            finalRotation=Quaternion.Euler(xRotation,target.eulerAngles.y,0);
+        }
+        else
+        {
+            lastCameraPosition=target.position+(transform.rotation*cameraOffset);
+            finalRotation=Quaternion.Euler(xRotation,transform.eulerAngles.y,0);
+        }
+        if(transform.position!=lastCameraPosition)
+        {
+            smoothedPosition=Vector3.Lerp(transform.position,lastCameraPosition,positionCameraSpeed);
+        }
+        if(transform.rotation!=finalRotation)
+        {
+            transform.localRotation=Quaternion.Slerp(transform.rotation,finalRotation,rotationCameraSpeed);
+        }
         transform.position=smoothedPosition;
     }
     void OnEnable()
